@@ -9,11 +9,11 @@ const ICON = {
   home: '<path d="M4 11.500 12 4l8 7.500V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 21v-6h4v6"/>',
   note: '<path d="M6 3h9l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 11h7M8 15h5"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', next: '<path d="m9 5 7 7-7 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.500" r="3.500"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', next: '<path d="m9 5 7 7-7 7"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const TABS = { today: ['Today', 'orange'], plans: ['Plans', 'blue'], money: ['Money', 'yellow'], food: ['Food', 'pink'], home: ['Home', 'lilac'] };
-const SEG = { plans: { plans: 'Plans', goals: 'Goals' }, money: { spend: 'Spending', bills: 'Bills', save: 'Savings' }, food: { dinners: 'Dinners', shop: 'Shopping', recipes: 'Recipes' } };
+const SEG = { plans: { plans: 'Plans', goals: 'Goals' }, money: { spend: 'Spending', bills: 'Bills', save: 'Savings', slips: 'Slips' }, food: { dinners: 'Dinners', shop: 'Shopping', recipes: 'Recipes' } };
 const ui = { tab: 'today', seg: { plans: 'plans', money: 'spend', food: 'dinners' }, month: null };
 const { all, get, set, add, del, restore } = Store;
 const settings = () => get('settings') || {};
@@ -107,6 +107,7 @@ const V = {
     const T = D.today(), ym = ui.month || T.slice(0, 7), s = ui.seg.money;
     const pick = `<div class="month"><button class="round" data-act="month" data-id="-1" aria-label="Previous month">${icon('next', 'flip')}</button><h2>${D.fmt(ym + '-01', { month: 'long', year: 'numeric' })}</h2><button class="round" data-act="month" data-id="1" aria-label="Next month">${icon('next')}</button></div>`;
     const top = head('Money') + seg('money');
+    if (s === 'slips') return top + slipsView();
     if (s === 'save') {
       const gs = all('goal').filter(g => g.kind === 'money'), tot = sum(gs, g => progress(g).now);
       return top + `<section><div class="card lead"><small>Saved so far</small><span class="big">${rand(tot)}</span></div></section><section>${hd('Savings goals', plus('Add', 'goal', 'money'))}${gs.map(goalCard).join('') || card([], 'Add a savings goal, like a holiday or an emergency fund.')}</section>`;
@@ -120,8 +121,8 @@ const V = {
     const tot = sum(sp, x => x.amount), budget = sum(cats, c => c.amount), bills = sum(billsFor(ym), b => b.amount), inc = +settings().income || 0;
     const loose = sp.filter(x => !cats.some(c => c.id === x.cat));
     return top + pick + `<section><div class="card lead"><small>${tot > budget ? 'Over budget by' : 'Left to spend'}</small><span class="big">${rand(Math.abs(cents(budget) - cents(tot)) / 100)}</span><small>${rand(tot)} spent of ${rand(budget)}</small><div class="bar"><i style="width:${budget ? Math.min(100, tot / budget * 100) : 0}%"></i></div></div>
-      <button class="btn" data-act="new" data-id="spend">${icon('plus')}Add spending</button></section>
-      <section>${hd('Budget', plus('Category', 'cat'))}${card(cats.map((c, i) => { const u = sum(sp.filter(x => x.cat === c.id), x => x.amount); return `<button class="budget" data-act="edit" data-id="${c.id}"><span class="spread"><b>${esc(c.title)}</b><small class="${u > c.amount ? 'late' : ''}">${u > c.amount ? rand(u - c.amount) + ' over' : rand(c.amount - u) + ' left'}</small></span><span class="bar" style="display:block;--b:${color(i)}"><i style="width:${c.amount ? Math.min(100, u / c.amount * 100) : 0}%"></i></span><small>${rand(u)} of ${rand(c.amount)}</small></button>`; }), 'Add categories like groceries or petrol, each with a monthly amount.')}<button class="btn alt" data-act="paste" data-id="cat">Paste a list of categories</button></section>
+      <button class="btn" data-act="new" data-id="spend">${icon('plus')}Add spending</button><button class="btn alt snap" data-act="snap">${icon('camera')}Photograph a slip</button></section>
+      <section>${hd('Budget', plus('Category', 'cat'))}${card(cats.map((c, i) => { const u = sum(sp.filter(x => x.cat === c.id), x => x.amount); return `<button class="budget" data-act="edit" data-id="${c.id}"><span class="spread"><b>${esc(c.title)}</b><small class="${c.amount && u > c.amount ? 'late' : ''}">${!c.amount ? 'No budget set' : u > c.amount ? rand(u - c.amount) + ' over' : rand(c.amount - u) + ' left'}</small></span><span class="bar" style="display:block;--b:${color(i)}"><i style="width:${c.amount ? Math.min(100, u / c.amount * 100) : 0}%"></i></span><small>${rand(u)} of ${rand(c.amount)}</small></button>`; }), 'Add categories like groceries or petrol, each with a monthly amount.')}<button class="btn alt" data-act="paste" data-id="cat">Paste a list of categories</button></section>
       ${inc ? `<section>${hd('The month\'s plan')}<div class="card pad">${[['Money in', inc], ['Bills', -bills], ['Spending budget', -budget]].map(([a, b]) => `<p class="spread"><span>${a}</span><span class="end">${rand(b)}</span></p>`).join('')}<p class="spread" style="margin-top:8px;padding-top:10px;border-top:1px solid var(--line)"><b>Free for savings</b><b class="end ${inc - bills - budget < 0 ? 'late' : ''}">${rand(inc - bills - budget)}</b></p></div></section>` : ''}
       <section>${hd('Spending')}${card(sp.map(x => `<button class="row" data-act="edit" data-id="${x.id}"><span class="t"><b>${esc(x.note || get(x.cat)?.title || 'Spending')}</b><small>${D.short(x.date)} \u00b7 ${esc(get(x.cat)?.title || 'No category')}${x.who ? ' \u00b7 ' + esc(x.who) : ''}</small></span><span class="end">${rand(x.amount)}</span></button>`), 'No spending logged this month.')}</section>`;
   },
@@ -260,6 +261,110 @@ function welcome() {
   main.innerHTML = `<div class="welcome"><header class="sky"><div><h1>Welcome home</h1><p>Plans, money, meals and chores, shared by the two of you.</p></div>${skyArt()}</header><section><button class="btn" data-act="setup">Connect this phone</button><button class="btn alt" data-act="demo">Try it with made-up information</button></section></div>`;
 }
 
+/* ---------- till slips ---------- */
+const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true, id: 'slip-file' });
+document.body.append(picker);
+let slip = null, reading = 0;
+const catList = () => all('cat').sort(by(c => String(c.n ?? 99).padStart(3, '0') + c.title));
+const catName = id => id?.startsWith('new:') ? id.slice(4) : get(id)?.title || 'No category';
+const taxYear = d => +d.slice(0, 4) + (+d.slice(5, 7) >= 3 ? 1 : 0); // March to February
+function slipsView() {
+  const T = D.today(), y = ui.taxYear || taxYear(T), list = all('slip').filter(x => taxYear(x.date) === y && (!ui.taxOnly || x.tax)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  return `<div class="month"><button class="round" data-act="taxyear" data-id="-1" aria-label="Previous tax year">${icon('next', 'flip')}</button><h2>Tax year ${y}</h2><button class="round" data-act="taxyear" data-id="1" aria-label="Next tax year">${icon('next')}</button></div>
+    <section><div class="card lead"><small>${ui.taxOnly ? 'Marked for tax' : 'Slips saved'}, March ${y - 1} to February ${y}</small><span class="big">${rand(sum(list, x => x.total))}</span><small>${list.length} slip${list.length === 1 ? '' : 's'}</small></div><button class="btn" data-act="snap">${icon('camera')}Photograph a slip</button></section>
+    <section>${hd('Slips', `<button class="link" data-act="taxonly">${ui.taxOnly ? 'Show all' : 'Only tax slips'}</button>`)}${card(list.map(x => `<button class="row" data-act="slip" data-id="${x.id}">${dateBox(x.date)}<span class="t"><b>${esc(x.shop || 'Slip')}</b><small>${[x.tax && 'For tax', x.bill && 'Bill', x.who && esc(x.who), Store.photoPaths().includes(x.photo) && !Store.demo && 'photo waiting to sync'].filter(Boolean).join(' \u00b7 ')}</small></span><span class="end">${rand(x.total)}</span></button>`), ui.taxOnly ? 'No slips marked for tax in this year.' : 'No slips saved in this year.')}</section>`;
+}
+picker.onchange = async () => {
+  const file = picker.files[0]; picker.value = ''; if (!file) return;
+  const run = ++reading; slip = null;
+  show(topBar('Reading your slip') + '<div class="body"><p id="slip-step">Getting the reader ready. The first time downloads about 7 MB.</p><div class="bar"><i id="slip-bar" style="width:4%"></i></div><button class="btn alt" data-act="slipskip">Skip and type it in</button></div>');
+  let im, bytes, text = '', trouble = '';
+  try { im = await Slips.load(file); bytes = await Slips.photo(im); } catch { if (run === reading) { sheet.close(); toast('That photo couldn\'t be opened. Please try another.'); } return; }
+  if (run !== reading) return;
+  const start = found => {
+    const cats = catList(), rules = all('rule'), T = D.today(), c = n => Slips.categorise(n, found.kind, cats, rules);
+    slip = { bytes, url: URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })), shop: found.shop, date: found.date || T, guessed: !found.date, total: found.total || '', tax: false, bill: '', trouble, items: found.items.map(i => ({ ...i, cat: c(i.name), auto: c(i.name) })) };
+    const shopRule = rules.find(r => r.key === 'SHOP ' + Slips.norm(found.shop) && get(r.cat));
+    slip.rest = slip.restAuto = shopRule?.cat || c(''); reviewSheet();
+  };
+  slip = { skip: () => { reading++; trouble = ''; start({ shop: '', kind: '', date: '', total: 0, items: [] }); } };
+  try {
+    text = await Slips.read(im, p => { const b = $('#slip-bar'); if (b && run === reading) { b.style.width = 5 + p * 95 + '%'; $('#slip-step').textContent = 'Reading the slip on this phone\u2026'; } });
+  } catch { trouble = navigator.onLine ? 'The slip couldn\'t be read, so please type it in. The photo is still kept.' : 'The slip reader needs a connection the first time. Please type it in. The photo is still kept.'; }
+  if (run !== reading || !sheet.open) return;
+  const found = Slips.parse(text, D.today());
+  if (!trouble && !found.total) trouble = 'The total wasn\'t clear. Please check everything against the photo.';
+  start(found);
+};
+const slipMoney = () => { const total = amount(slip.total), used = sum(slip.items, i => amount(i.amount) || 0), rest = Math.round((total - used) * 100) / 100; return { total, used, rest }; };
+function slipSplit() {
+  const { total, rest } = slipMoney(), m = new Map(), put = (c, a) => m.set(c, Math.round(((m.get(c) || 0) + a) * 100) / 100);
+  slip.items.forEach(i => put(i.cat, amount(i.amount) || 0)); if (rest > 0) put(slip.rest, rest);
+  return isNaN(total) ? [] : [...m].filter(([, a]) => a > 0);
+}
+function splitHtml() {
+  const { total, rest } = slipMoney();
+  if (slip.bill) return `<p>This will tick off <b>${esc(get(slip.bill)?.title)}</b> for ${D.fmt(slip.date || D.today(), { month: 'long' })}.</p>`;
+  if (isNaN(total)) return '<p>Type the total to see how it splits.</p>';
+  if (rest < 0) return `<p class="late">The items add up to ${rand(-rest)} more than the total. Fix an amount, or use only the total.</p><button type="button" class="btn alt" data-act="slipclear">Use only the total</button>`;
+  return slipSplit().map(([c, a]) => `<p class="spread"><span>${esc(catName(c))}${c.startsWith('new:') ? ' <small>(new)</small>' : ''}</span><span class="end">${rand(a)}</span></p>`).join('');
+}
+const catSelect = (k, i, val, label) => { const cats = catList(), extra = [...new Set([val, 'new:Cleaning products', ...slip.items.map(x => x.cat)])].filter(c => c?.startsWith('new:') && !cats.some(x => x.title.toLowerCase() === c.slice(4).toLowerCase())); return `<select data-k="${k}" data-i="${i}" id="sl-${k}-${i}" aria-label="${label}">${cats.map(c => `<option value="${c.id}" ${c.id === val ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}${extra.map(c => `<option value="${esc(c)}" ${c === val ? 'selected' : ''}>${esc(c.slice(4))} (new)</option>`).join('')}</select>`; };
+function reviewSheet() {
+  const { rest } = slipMoney(), twin = all('slip').some(x => x.date === slip.date && cents(x.total) === cents(amount(slip.total)));
+  const y = sheet.scrollTop, inp = (k, label, more = '') => `<label><span>${label}</span><input id="sl-${k}" data-k="${k}" value="${esc(slip[k])}" autocomplete="off" ${more}></label>`;
+  show(topBar('Check the slip') + `<form class="f" data-slip novalidate><p class="err" role="alert">${esc(slip.trouble)}</p>${twin ? '<p class="late">A slip with this date and total is already saved.</p>' : ''}
+    <a class="shot" href="${slip.url}" data-act="zoom"><img src="${slip.url}" alt="Your slip"></a>
+    ${inp('shop', 'Shop', 'maxlength="60"')}<div class="two">${inp('total', 'Total (R)', 'inputmode="decimal"')}${inp('date', slip.guessed ? 'Date (please check)' : 'Date', `type="date" max="${D.today()}"`)}</div>
+    <label class="sw"><span>Keep for tax</span><input type="checkbox" id="sl-tax" data-k="tax" ${slip.tax ? 'checked' : ''}></label>
+    ${all('bill').length ? `<label><span>Is it for a bill?</span><select id="sl-bill" data-k="bill"><option value="">No, it's spending</option>${all('bill').sort(by(b => b.title)).map(b => `<option value="${b.id}" ${b.id === slip.bill ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select></label>` : ''}
+    ${slip.bill ? '' : `<div><h3>Items</h3>${slip.items.map((x, i) => `<div class="item"><input id="sl-name-${i}" data-k="name" data-i="${i}" aria-label="Item" value="${esc(x.name)}"><input id="sl-amount-${i}" data-k="amount" data-i="${i}" aria-label="Amount" inputmode="decimal" value="${esc(x.amount)}">${catSelect('cat', i, x.cat, 'Category')}<button type="button" class="round" data-act="slipdel" data-id="${i}" aria-label="Remove ${esc(x.name)}">${icon('x')}</button></div>`).join('')}<button type="button" class="link add" data-act="slipadd">${icon('plus')}Add an item</button>
+    <label><span>${slip.items.length ? 'Anything not listed goes to' : 'Category'}</span>${catSelect('rest', 0, slip.rest, 'Category for the rest')}</label></div>`}
+    <div class="card pad"><h3>Where it goes</h3><div id="slip-split">${splitHtml()}</div></div><button class="btn">Save slip</button></form>`);
+  sheet.scrollTop = y;
+}
+sheet.addEventListener('input', e => {
+  const { k, i } = e.target.dataset; if (!k || !slip) return;
+  const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (['name', 'amount', 'cat'].includes(k)) slip.items[i][k] = v; else slip[k] = v;
+  if (k === 'date') slip.guessed = false;
+  if (k === 'bill') return reviewSheet();
+  $('#slip-split').innerHTML = splitHtml();
+});
+async function saveSlip(el) {
+  const fail = m => { el.querySelector('.err').textContent = m; sheet.scrollTop = 0; }, { total, rest } = slipMoney(), T = D.today();
+  if (!(total > 0)) return fail('Please type the total.');
+  if (!/^\d{4}-\d\d-\d\d$/.test(slip.date) || slip.date > T) return fail('Please check the date.');
+  if (!slip.bill && slip.items.some(i => isNaN(amount(i.amount)))) return fail('One of the items needs an amount.');
+  if (!slip.bill && rest < 0) return fail('The items add up to more than the total.');
+  const s = slip, btn = el.querySelector('.btn:not(.alt)'); btn.disabled = true;
+  const code = Math.random().toString(36).slice(2, 7), shop = s.shop.trim() || 'Slip';
+  const path = `slips/${s.date.slice(0, 7)}/${s.date} ${shop.replace(/[^\w ]+/g, '').slice(0, 30).trim() || 'Slip'} R${total.toFixed(2)} ${code}.jpg`;
+  try { await Store.addPhoto(path, s.bytes); } catch { btn.disabled = false; return fail('This phone couldn\'t store the photo. Free up some space and try again.'); }
+  const real = c => { if (!c?.startsWith('new:')) return c || ''; const t = c.slice(4), have = all('cat').find(x => x.title.toLowerCase() === t.toLowerCase()); return have ? have.id : add('cat', { title: t, amount: 0, n: all('cat').length }, `cat-${hash(t.toLowerCase())}`); };
+  const learn = (key, cat) => { if (key.trim()) add('rule', { key, cat }, `rule-${hash(key)}`); };
+  const items = s.bill ? [] : s.items.map(i => ({ name: i.name.trim(), amount: amount(i.amount), cat: real(i.cat) }));
+  const id = add('slip', { shop, date: s.date, total, tax: s.tax, bill: s.bill, photo: path, items, who: Store.me });
+  if (s.bill) add('pay', { bill: s.bill, month: s.date.slice(0, 7), amount: total, paid: true, on: s.date, slip: id }, payId({ id: s.bill }, s.date.slice(0, 7)));
+  else {
+    slipSplit().forEach(([c, a]) => add('spend', { amount: a, cat: real(c), note: shop, date: s.date, who: Store.me, slip: id }));
+    s.items.forEach((i, n) => { if (i.cat !== i.auto && Slips.norm(i.name)) learn(Slips.norm(i.name), items[n].cat); });
+    if (s.rest !== s.restAuto && Slips.norm(shop)) learn('SHOP ' + Slips.norm(shop), real(s.rest));
+  }
+  sheet.close(); toast('Slip saved');
+}
+async function slipSheet(id) {
+  const x = get(id); if (!x) return;
+  show(topBar(esc(x.shop || 'Slip')) + `<div class="body"><div class="shot" id="shot"><p>Fetching the photo\u2026</p></div><p class="spread"><span>${D.fmt(x.date, { day: 'numeric', month: 'long', year: 'numeric' })}</span><b class="end">${rand(x.total)}</b></p>
+    <div class="row card">${tick(x.tax, 'sliptax', id, 'Keep for tax')}<span class="t"><b>Keep for tax</b></span></div>${x.bill ? `<p>Paid: ${esc(get(x.bill)?.title || 'a bill')}</p>` : ''}
+    ${x.items?.length ? card(x.items.map(i => `<div class="row"><span class="t"><b>${esc(i.name)}</b><small>${esc(catName(i.cat))}</small></span><span class="end">${rand(i.amount)}</span></div>`)) : ''}
+    <button class="btn alt" data-act="slipremove" data-id="${id}">Delete slip</button></div>`);
+  let b = null, msg = 'The photo needs a connection to open.';
+  try { b = await Sync.getPhoto(x.photo); if (!b) msg = 'The photo hasn\'t synced from the other phone yet.'; } catch { /* offline */ }
+  const el = $('#shot'); if (!el) return;
+  if (b) { const url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); el.innerHTML = `<img src="${url}" alt="Slip" data-act="zoom">`; } else el.innerHTML = `<p>${msg}</p>`;
+}
+
 /* ---------- adding many at once ---------- */
 const PASTE = { bill: ['bills', 'One bill per line: name, amount, day of the month. Add "debit order" at the end if it goes off by itself.', 'Water, 500, 5\nInsurance, 350.50, 1, debit order'], cat: ['categories', 'One category per line: name, amount per month.', 'Groceries, 3000\nPets, 250'] };
 function pasteSheet(c) {
@@ -320,7 +425,21 @@ const A = {
   got(id) { set(id, { got: !get(id).got }); },
   step(id) { set(id, { done: !get(id).done }); goalSheet(openGoal); },
   delstep(id) { del(id); goalSheet(openGoal); toast('Removed', () => { restore(id); if (sheet.open) goalSheet(openGoal); }); },
-  goal: goalSheet, recipe: recipeSheet, meal: mealSheet, settings: settingsSheet, setup: setupSheet, paste: pasteSheet,
+  goal: goalSheet, recipe: recipeSheet, meal: mealSheet, settings: settingsSheet, setup: setupSheet, paste: pasteSheet, slip: slipSheet,
+  snap() { picker.click(); },
+  taxyear(n) { ui.taxYear = (ui.taxYear || taxYear(D.today())) + +n; render(); },
+  taxonly() { ui.taxOnly = !ui.taxOnly; render(); },
+  zoom() { sheet.querySelector('.shot').classList.toggle('big-shot'); },
+  slipskip() { slip?.skip?.(); },
+  slipadd() { slip.items.push({ name: '', amount: '', cat: slip.rest, auto: slip.rest }); reviewSheet(); $(`#sl-name-${slip.items.length - 1}`).focus(); },
+  slipdel(i) { slip.items.splice(+i, 1); reviewSheet(); },
+  slipclear() { slip.items = []; reviewSheet(); },
+  sliptax(id) { set(id, { tax: !get(id).tax }); sheet.querySelector('.tick').setAttribute('aria-checked', !!get(id).tax); },
+  slipremove(id) {
+    const ids = [id, ...all('spend').filter(x => x.slip === id).map(x => x.id)], pays = all('pay').filter(p => p.slip === id && p.paid).map(p => p.id);
+    ids.forEach(del); pays.forEach(p => set(p, { paid: false })); sheet.close();
+    toast('Slip and its spending deleted', () => { ids.forEach(restore); pays.forEach(p => set(p, { paid: true })); });
+  },
   pay(id, ym) {
     const b = get(id), pid = payId(b, ym), on = !get(pid)?.paid;
     add('pay', { bill: id, month: ym, amount: b.amount, paid: on, on: on ? D.today() : '' }, pid);
@@ -352,7 +471,8 @@ const A = {
   async forgetyes() { await Store.forget(); location.reload(); },
 };
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]'); if (!b) { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top) sheet.close(); } return; }
+  const b = e.target.closest('[data-act]'); if (!b) { if (e.target === sheet && !slip) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top) sheet.close(); } return; }
+  if (b.tagName === 'A') e.preventDefault();
   A[b.dataset.act]?.(b.dataset.id, b.dataset.x);
 });
 const quickAdd = {
@@ -367,6 +487,7 @@ document.addEventListener('submit', async e => {
     inp.value = ''; quickAdd[k](t, el); if (k !== 'meal') { render(); $(`#q-${k}`)?.focus(); } return;
   }
   if ('form' in el.dataset) return saveForm(el);
+  if ('slip' in el.dataset) return saveSlip(el);
   if ('paste' in el.dataset) return savePaste(el);
   const v = Object.fromEntries(new FormData(el)); for (const k in v) v[k] = String(v[k]).trim();
   if ('settings' in el.dataset) {
@@ -385,7 +506,7 @@ document.addEventListener('submit', async e => {
     } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Connect'; }
   }
 });
-sheet.addEventListener('close', () => { document.body.append(toastEl); form = null; openGoal = ''; sheet.innerHTML = ''; render(); });
+sheet.addEventListener('close', () => { document.body.append(toastEl); form = null; openGoal = ''; reading++; if (slip?.url) URL.revokeObjectURL(slip.url); slip = null; sheet.innerHTML = ''; render(); });
 
 /* ---------- drawing ---------- */
 let waiting = false;

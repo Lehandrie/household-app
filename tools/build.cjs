@@ -2,7 +2,7 @@
 // With a path argument it also writes a single-file preview (made-up data only).
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 process.chdir(path.join(__dirname, '..'));
-const JS = ['merge.js', 'lib.js', 'store.js', 'sync.js', 'demo.js', 'app.js'];
+const JS = ['merge.js', 'lib.js', 'store.js', 'sync.js', 'slips.js', 'demo.js', 'app.js'];
 const files = ['index.html', 'app.css', ...JS, 'manifest.webmanifest', 'fonts/caprasimo.woff2', 'fonts/nunito.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const h = crypto.createHash('sha256'), tpl = fs.readFileSync('sw.template.js', 'utf8'); h.update(tpl); files.forEach(f => h.update(fs.readFileSync(f)));
 fs.writeFileSync('sw.js', tpl.replace('__VERSION__', h.digest('hex').slice(0, 10)).replace('__FILES__', JSON.stringify(['./', ...files.slice(1)])));

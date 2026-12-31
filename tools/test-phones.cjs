@@ -1,9 +1,10 @@
 // Two pretend phones, one pretend GitHub. Nothing leaves this computer.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), assert = require('assert');
 const M = require('../merge.js'), root = path.join(__dirname, '..');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
+const mime = { '.gz': 'application/gzip', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
 let siteDown = false;
 const site = http.createServer((q, r) => { if (siteDown) return q.socket.destroy(); let f = path.join(root, q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); });
+const slipFiles = {}; let lostOne = false;
 const files = {}, blobs = {}, stats = { puts: 0, conflicts: 0, lost: 0 }; let isPrivate = true, flaky = false, revoked = false;
 const pages = [], wait = ms => new Promise(r => setTimeout(r, ms)), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, x-github-api-version, accept, content-type', 'access-control-allow-methods': 'GET, PUT' };
 async function github(q, res) {
@@ -15,6 +16,13 @@ async function github(q, res) {
   assert.equal(q.headers.authorization, 'Bearer github_pat_test');
   if (p === '') return send(200, { private: isPrivate });
   if (p === '/contents/data') return Object.keys(files).length ? send(200, Object.entries(files).map(([name, sha]) => ({ name, sha }))) : send(404, {});
+  if (p.startsWith('/contents/slips/')) {
+    const name = decodeURIComponent(p.slice(10));
+    if (q.method === 'GET') { if (!slipFiles[name]) return send(404, {}); res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream' }); return res.end(slipFiles[name]); }
+    if (slipFiles[name]) return send(422, {});
+    slipFiles[name] = Buffer.from(JSON.parse(Buffer.concat(chunks)).content, 'base64'); if (!lostOne) { lostOne = true; return q.socket.destroy(); } // first reply goes missing
+    return send(201, { content: { sha: 'x' } });
+  }
   if (p.startsWith('/git/blobs/')) return send(200, blobs[p.slice(11)]);
   if (q.method === 'PUT') {
     const name = p.split('/').pop(), b = JSON.parse(Buffer.concat(chunks)), text = Buffer.from(b.content, 'base64').toString();
@@ -74,6 +82,27 @@ async function github(q, res) {
   for (const p of [a, b]) { assert.deepEqual(await p.evaluate(() => Store.all('bill').filter(x => x.id !== 'bill-f').map(x => [x.title, x.amount, x.day, x.auto]).sort()), [['Cover', 350.5, 1, true], ['Last day', 1250, 31, false], ['Water', 500, 5, false]]);
     assert.equal(await p.evaluate(() => { const T = D.today(), y = T.slice(0, 7); return [-1, 0, 1].flatMap(n => billsAll(D.month(y, n), T)).length; function billsAll(m, T) { return Store.all('bill').filter(b => b.id !== 'bill-f' && m >= b.from && D.day(m, b.day) < T); } }), 0); await p.click('nav [data-id=today]'); }
   ok('a pasted list of bills is added once, with nothing shown as late');
+
+  // Slips: read on phone A, checked, saved, and seen on phone B.
+  const today = await a.evaluate(() => D.today()), pics = await require('./make-slips.cjs')(br, today);
+  const snap = async (p, img) => { await p.click('nav [data-id=money]'); await p.click('.seg [data-id=spend]'); await p.setInputFiles('#slip-file', { name: 's.jpg', mimeType: 'image/jpeg', buffer: img }); await p.waitForSelector('[data-slip]', { timeout: 40000 }); };
+  const val = (p, id) => p.inputValue('#sl-' + id);
+  await snap(a, pics.shop); const seen = await a.evaluate(() => [...document.querySelectorAll('.item')].map(r => [...r.querySelectorAll('input')].map(i => i.value).concat(r.querySelector('select').selectedOptions[0].text))); console.log(seen.map(x => '      ' + x.join(' | ')).join('\n'));
+  assert.deepEqual([await val(a, 'shop'), await val(a, 'total'), await val(a, 'date')], ['Checkers', '378.61', today]); assert.equal(seen.length, 7);
+  if (process.env.SHOT) { await a.waitForTimeout(300); await a.screenshot({ path: process.env.SHOT + '1.png' }); await a.evaluate(() => { document.querySelector('#sheet').scrollTop = 520; }); await a.screenshot({ path: process.env.SHOT + '2.png' }); await a.evaluate(() => { document.querySelector('#sheet').scrollTop = 9999; }); await a.screenshot({ path: process.env.SHOT + '3.png' }); }
+  await a.selectOption('#sl-cat-3', { label: 'Pets (new)' }).catch(() => {}); await a.click('.f .sw input'); await a.click('[data-slip] > .btn'); await a.waitForFunction(() => !document.querySelector('#sheet').open);
+  const split = p => p.evaluate(() => Store.all('spend').map(x => [Store.get(x.cat)?.title, x.amount]).sort());
+  const s1 = await split(a); assert.equal(Math.round(s1.reduce((t, x) => t + x[1] * 100, 0)), 37861); assert(s1.some(x => x[0] === 'Cleaning products' && x[1] === 82.98)); assert(s1.some(x => x[0] === 'Pets'));
+  assert.equal(await a.evaluate(() => Store.photoPaths().length), 1); await settled(); assert.equal(await a.evaluate(() => Store.photoPaths().length), 0); assert.equal(Object.keys(slipFiles).length, 1);
+  assert.deepEqual(await split(b), s1); await b.click('nav [data-id=money]'); await b.click('.seg [data-id=slips]'); if (process.env.SHOT) await b.screenshot({ path: process.env.SHOT + '4.png' });
+  await b.click('[data-act=slip]'); await b.waitForSelector('#shot img'); if (process.env.SHOT) { await b.waitForTimeout(400); await b.screenshot({ path: process.env.SHOT + '5.png' }); } await b.click('[data-act=close]');
+  await b.setViewportSize({ width: 360, height: 740 }); assert(await b.evaluate(() => [...document.querySelectorAll('.seg button')].every(x => x.scrollWidth <= x.clientWidth) && document.documentElement.scrollWidth <= 360), 'tabs fit a narrow phone'); await b.setViewportSize({ width: 390, height: 844 });
+  ok('a slip is read, split by category, and its photo reaches the other phone'); console.log('      ' + Object.keys(slipFiles)[0], Object.values(slipFiles)[0].length >> 10, 'KB');
+  await snap(a, pics.shop); assert.equal(await a.locator('text=already saved').count(), 1); assert.equal(await a.evaluate(() => document.querySelector('#sl-cat-3').selectedOptions[0].text), 'Pets'); await a.click('[data-act=close]'); ok('a repeat slip is spotted, and a corrected category is remembered');
+  await a.context().setOffline(true); await snap(a, pics.fuel); assert.deepEqual([await val(a, 'shop'), await val(a, 'total'), await val(a, 'date')], ['Engen', '800', today]);
+  await a.selectOption('#sl-bill', 'bill-f'); await a.click('[data-slip] > .btn'); await a.waitForFunction(() => !document.querySelector('#sheet').open); await a.reload(); await a.waitForSelector('nav button'); assert.equal(await a.evaluate(() => Store.photoPaths().length), 1); await a.context().setOffline(false); await settled();
+  assert.equal(Object.keys(slipFiles).length, 2); assert.equal((await split(b)).length, s1.length); ok('a slip works offline, pays a bill, and its photo syncs later');
+  await b.click('.seg [data-id=slips]'); await b.click('[data-act=slip] >> text=Checkers'); await b.click('[data-act=slipremove]'); await settled(); assert.equal((await split(a)).length, 0); ok('deleting a slip removes its spending on both phones'); await a.click('nav [data-id=today]'); await b.click('nav [data-id=today]');
 
   // Offline: reopen with no site and no GitHub, make changes, close, reopen, then reconnect.
   await a.evaluate(() => navigator.serviceWorker.ready); siteDown = true; await a.context().setOffline(true); await a.reload(); await a.waitForSelector('#q-todo');

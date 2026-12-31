@@ -10,7 +10,7 @@ const Sync = (() => {
 
   async function call(conn, path, opt = {}) {
     let r;
-    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 25000);
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), opt.slow ? 90000 : 25000);
     try {
       r = await fetch(`${API}/repos/${encodeURIComponent(conn.owner)}/${encodeURIComponent(conn.repo)}${path}`, {
         cache: 'no-store', credentials: 'omit', signal: stop.signal, ...opt,
@@ -21,7 +21,7 @@ const Sync = (() => {
         throw new Problem('later', 'GitHub asked us to slow down. The app will try again shortly.');
       if (r.status === 403) throw new Problem('key', 'This key isn\'t allowed to do that. It needs "Contents: Read and write" for the private data repository.');
       if (r.status >= 500) throw new Problem('later', 'GitHub is having trouble. The app will try again shortly.');
-      return { status: r.status, body: r.status === 404 || r.status === 409 || r.status === 422 ? null : opt.accept ? await r.text() : await r.json() };
+      return { status: r.status, body: r.status === 404 || r.status === 409 || r.status === 422 ? null : opt.bytes ? await r.arrayBuffer() : opt.accept ? await r.text() : await r.json() };
     } catch (e) {
       if (e instanceof Problem) throw e;
       throw new Problem('offline', 'No connection. Changes are safe on this phone and will sync later.');
@@ -47,7 +47,7 @@ const Sync = (() => {
     return d;
   }
   function b64(s) {
-    const bytes = new TextEncoder().encode(s); let out = '';
+    const bytes = typeof s === 'string' ? new TextEncoder().encode(s) : new Uint8Array(s); let out = '';
     for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(out);
   }
@@ -69,6 +69,24 @@ const Sync = (() => {
     return true;
   }
 
+  const at = path => '/contents/' + path.split('/').map(encodeURIComponent).join('/');
+  // Slip photos never change once saved, so they only need adding.
+  async function sendPhotos(conn) {
+    for (const path of Store.photoPaths()) {
+      const bytes = await Store.photo(path); if (!bytes || Store.conn !== conn) continue;
+      const r = await call(conn, at(path), { method: 'PUT', slow: true, body: JSON.stringify({ message: 'Add slip', content: b64(bytes) }) });
+      if (r.status === 409) return false;
+      if (r.status === 404) throw new Problem('key', 'This key can\'t save to the private repository. It needs "Contents: Read and write".');
+      await Store.dropPhoto(path); // saved now, or (422) already saved earlier when the reply went missing
+    }
+    return true;
+  }
+  async function getPhoto(path) {
+    const mine = await Store.photo(path); if (mine) return mine;
+    if (!Store.conn) return null;
+    return (await call(Store.conn, at(path), { accept: 'application/vnd.github.raw+json', bytes: true, slow: true })).body;
+  }
+
   async function run() {
     const conn = Store.conn;
     for (let n = 0; n < 8; n++) {
@@ -78,7 +96,7 @@ const Sync = (() => {
         if (Store.conn !== conn) return;
         if (!await one(conn, s, remote[s])) { clean = false; break; }
       }
-      if (clean) return;
+      if (clean && await sendPhotos(conn)) return;
       await wait(150 * 2 ** n * (0.5 + Math.random()));
     }
     throw new Problem('later', 'The other phone is busy saving. The app will try again shortly.');
@@ -109,5 +127,5 @@ const Sync = (() => {
     setInterval(() => { if (!document.hidden) now(); }, 30000);
     now();
   }
-  return { start, now, check, onState: f => watchers.push(f), get state() { return state; }, get message() { return message; } };
+  return { start, now, check, getPhoto, onState: f => watchers.push(f), get state() { return state; }, get message() { return message; } };
 })();

@@ -1,0 +1,12 @@
+const assert = require('assert'), S = require('../slips.js'), T = '2026-12-31';
+const a = S.parse(`CHECKERS HYPER\nVAT NO 4123456789\nTEL 012 345 6789\nMILK FULL CREAM 2L 36.99\nWHISKAS CAT FOOD 1.4KG 129.99\nDOMESTOS BLEACH 750ML 42,99 *\nBANANAS\n1.234 kg @ 19.99  24.67\nCOKE 2L   2 @ 24.99   49.98\nXTRA SAVINGS DISCOUNT -10.00\nSUBTOTAL 274.62\nTOTAL VAT 21.00\nTOTAL R 274.62\nCARD 274.62\nCHANGE 0.00\n28/12/2026 14:22`, T);
+assert.deepEqual([a.shop, a.total, a.date], ['Checkers', 274.62, '2026-12-28']);
+assert.deepEqual(a.items.map(i => i.amount), [36.99, 129.99, 42.99, 24.67, 39.98]); assert.equal(a.items[3].name, 'BANANAS');
+const f = S.parse('ENGEN CENTURION\nPUMP 4 ULP 95\n34.52 LITRES @ 23.17\nTOTAL R 800.00\n30 Dec 2026', T); assert.deepEqual([f.shop, f.kind, f.total, f.date], ['Engen', 'fuel', 800, '2026-12-30']);
+const cats = [['g', 'Groceries'], ['p', 'Pets'], ['f', 'Fuel and garage shops']].map(([id, title]) => ({ id, title })), c = (n, k, r = []) => S.categorise(n, k, cats, r);
+assert.deepEqual([c('WHISKAS CAT FOOD'), c('MILK 2L'), c('DOMESTOS'), c('ULP 95', 'fuel'), c('Pie', 'fuel')], ['p', 'g', 'new:Cleaning products', 'f', 'f']);
+assert.equal(c('SNACK STICKS 500G', '', [{ key: 'SNACK STICKS', cat: 'p' }]), 'p'); assert.equal(c('SNACK ST1CKS', '', [{ key: 'SNACK STICKS', cat: 'p' }]) !== undefined, true);
+assert.equal(S.categorise('WHISKAS CAT FOOD', '', [{ id: 'x', title: 'Petrol' }, { id: 'p', title: 'Pets' }], []), 'p');
+assert.equal(S.parse('SPAR\n26/12/27 09:00\nTOTAL 1,250.50', T).total, 1250.5); assert.equal(S.parse('SPAR\n27/12/26\nTOTAL 10.00', T).date, '2026-12-27'); assert.equal(S.parse('', T).total, 0);
+assert.deepEqual(S.parse('SPAR\nAPPLES\n0.75 kg @ 20.00 15.00 A\nTOTAL 15.00 . f :\nVAT 15.00 %', T).items, [{ name: 'APPLES', amount: 15 }]); assert.equal(S.parse('SPAR\nMILK 20.00\nTOTAL 20.00 . f :', T).total, 20);
+console.log('slip parsing: all passed');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Home</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#a9d8f2" media="(prefers-color-scheme: light)">
@@ -28,6 +28,7 @@
 <script src="lib.js"></script>
 <script src="store.js"></script>
 <script src="sync.js"></script>
+<script src="slips.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>
 </body>

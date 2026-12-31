@@ -3,6 +3,7 @@
 const Store = (() => {
   let docs = {}, base = {}, shas = {}, conn = null, me = '', device = '', last = 0, count = 0;
   let demo = false, db = null, saveFailed = false;
+  const photos = new Map(); // slip photos still waiting to upload: path -> bytes (null until read from storage)
   const listeners = [];
   const rand = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
 
@@ -18,7 +19,7 @@ const Store = (() => {
       if (ms > last && ms < Date.now() + 864e5) { last = ms; count = 0; }
     }
   }
-  const shardOf = id => { const m = /^sp-(\d{4})(\d\d)-/.exec(id); return m ? `spend-${m[1]}-${m[2]}` : 'main'; };
+  const shardOf = id => { const m = /^s[pl]-(\d{4})(\d\d)-/.exec(id); return m ? `spend-${m[1]}-${m[2]}` : 'main'; };
 
   const open = () => new Promise((ok, no) => {
     const r = indexedDB.open('household', 1);
@@ -40,8 +41,10 @@ const Store = (() => {
       } catch { fail(); }
     });
   }
+  const store = (mode, f) => new Promise((ok, no) => { const tx = db.transaction('kv', mode), r = f(tx.objectStore('kv')); tx.oncomplete = () => ok(r?.result); tx.onerror = tx.onabort = () => no(tx.error); });
   async function init() {
     db = await open();
+    for (const k of await store('readonly', s => s.getAllKeys())) if (String(k).startsWith('photo:')) photos.set(k.slice(6), null);
     const s = await read('app');
     if (s) ({ docs, base, shas, conn, me, device } = s);
     device ||= rand(5);
@@ -70,7 +73,7 @@ const Store = (() => {
     return id;
   }
   function add(c, v, id) {
-    id ||= c === 'spend' ? `sp-${v.date.slice(0, 4)}${v.date.slice(5, 7)}-${rand(8)}` : `${c}-${rand(8)}`;
+    id ||= c === 'spend' || c === 'slip' ? `s${c === 'slip' ? 'l' : 'p'}-${v.date.slice(0, 4)}${v.date.slice(5, 7)}-${rand(8)}` : `${c}-${rand(8)}`;
     return set(id, { ...v, _del: false }, c);
   }
   return {
@@ -84,10 +87,14 @@ const Store = (() => {
     get demo() { return demo; }, get conn() { return conn; }, get saveFailed() { return saveFailed; },
     get me() { return me; }, set me(v) { me = v; changed(false); },
     connect(c) { conn = c; return persist(); },
-    async forget() { docs = {}; base = {}; shas = {}; conn = null; me = ''; await persist(); },
+    async forget() { photos.clear(); await store('readwrite', s => s.clear()); docs = {}; base = {}; shas = {}; conn = null; me = ''; await persist(); },
     // Used by sync:
     shards: () => Object.keys(docs), doc, base: s => base[s] || Merge.empty(), sha: s => shas[s],
-    pending: () => Object.keys(docs).some(s => Merge.text(docs[s]) !== Merge.text(base[s] || Merge.empty())),
+    photoPaths: () => [...photos.keys()],
+    async photo(path) { return photos.get(path) || (photos.has(path) && await read('photo:' + path)) || null; },
+    async addPhoto(path, bytes) { if (!demo) await store('readwrite', s => s.put(bytes, 'photo:' + path)); photos.set(path, demo ? bytes : null); },
+    async dropPhoto(path) { photos.delete(path); if (!demo) await store('readwrite', s => s.delete('photo:' + path)); },
+    pending: () => photos.size > 0 || Object.keys(docs).some(s => Merge.text(docs[s]) !== Merge.text(base[s] || Merge.empty())),
     adopt(s, merged, theirs, sha) {
       const before = docs[s] && Merge.text(docs[s]);
       docs[s] = merged; base[s] = theirs; shas[s] = sha; seen(merged);
