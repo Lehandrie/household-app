@@ -114,14 +114,14 @@ const V = {
     if (s === 'bills') {
       const bs = billsFor(ym), left = bs.filter(b => !b.paid), paid = bs.filter(b => b.paid);
       const row = b => `<div class="row ${b.paid ? 'done' : ''}">${tick(b.paid, 'pay', b.id, 'Paid: ' + b.title, b.ym)}<button class="t" data-act="edit" data-id="${b.id}"><b>${esc(b.title)}</b><small>${b.paid ? 'Paid' : lateDay(b.due)}${b.auto ? ' \u00b7 Debit order' : ''}</small></button><span class="end">${rand(b.amount)}</span></div>`;
-      return top + pick + `<section><div class="card lead"><small>Still to pay</small><span class="big">${rand(sum(left, b => b.amount))}</span><small>${paid.length} of ${bs.length} paid, ${rand(sum(paid, b => b.amount))} so far</small><div class="bar"><i style="width:${bs.length ? paid.length / bs.length * 100 : 0}%"></i></div></div></section><section>${hd('Bills', plus('Add bill', 'bill'))}${card([...left, ...paid].map(row), 'Add your rent, insurance, phone and other bills.')}</section>`;
+      return top + pick + `<section><div class="card lead"><small>Still to pay</small><span class="big">${rand(sum(left, b => b.amount))}</span><small>${paid.length} of ${bs.length} paid, ${rand(sum(paid, b => b.amount))} so far</small><div class="bar"><i style="width:${bs.length ? paid.length / bs.length * 100 : 0}%"></i></div></div></section><section>${hd('Bills', plus('Add bill', 'bill'))}${card([...left, ...paid].map(row), 'Add your rent, insurance, phone and other bills.')}<button class="btn alt" data-act="paste" data-id="bill">Paste a list of bills</button></section>`;
     }
     const cats = all('cat').sort(by(c => String(c.n ?? 99).padStart(3, '0') + c.title)), sp = all('spend').filter(x => x.date?.startsWith(ym)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     const tot = sum(sp, x => x.amount), budget = sum(cats, c => c.amount), bills = sum(billsFor(ym), b => b.amount), inc = +settings().income || 0;
     const loose = sp.filter(x => !cats.some(c => c.id === x.cat));
     return top + pick + `<section><div class="card lead"><small>${tot > budget ? 'Over budget by' : 'Left to spend'}</small><span class="big">${rand(Math.abs(cents(budget) - cents(tot)) / 100)}</span><small>${rand(tot)} spent of ${rand(budget)}</small><div class="bar"><i style="width:${budget ? Math.min(100, tot / budget * 100) : 0}%"></i></div></div>
       <button class="btn" data-act="new" data-id="spend">${icon('plus')}Add spending</button></section>
-      <section>${hd('Budget', plus('Category', 'cat'))}${card(cats.map((c, i) => { const u = sum(sp.filter(x => x.cat === c.id), x => x.amount); return `<button class="budget" data-act="edit" data-id="${c.id}"><span class="spread"><b>${esc(c.title)}</b><small class="${u > c.amount ? 'late' : ''}">${u > c.amount ? rand(u - c.amount) + ' over' : rand(c.amount - u) + ' left'}</small></span><span class="bar" style="display:block;--b:${color(i)}"><i style="width:${c.amount ? Math.min(100, u / c.amount * 100) : 0}%"></i></span><small>${rand(u)} of ${rand(c.amount)}</small></button>`; }), 'Add categories like groceries or petrol, each with a monthly amount.')}</section>
+      <section>${hd('Budget', plus('Category', 'cat'))}${card(cats.map((c, i) => { const u = sum(sp.filter(x => x.cat === c.id), x => x.amount); return `<button class="budget" data-act="edit" data-id="${c.id}"><span class="spread"><b>${esc(c.title)}</b><small class="${u > c.amount ? 'late' : ''}">${u > c.amount ? rand(u - c.amount) + ' over' : rand(c.amount - u) + ' left'}</small></span><span class="bar" style="display:block;--b:${color(i)}"><i style="width:${c.amount ? Math.min(100, u / c.amount * 100) : 0}%"></i></span><small>${rand(u)} of ${rand(c.amount)}</small></button>`; }), 'Add categories like groceries or petrol, each with a monthly amount.')}<button class="btn alt" data-act="paste" data-id="cat">Paste a list of categories</button></section>
       ${inc ? `<section>${hd('The month\'s plan')}<div class="card pad">${[['Money in', inc], ['Bills', -bills], ['Spending budget', -budget]].map(([a, b]) => `<p class="spread"><span>${a}</span><span class="end">${rand(b)}</span></p>`).join('')}<p class="spread" style="margin-top:8px;padding-top:10px;border-top:1px solid var(--line)"><b>Free for savings</b><b class="end ${inc - bills - budget < 0 ? 'late' : ''}">${rand(inc - bills - budget)}</b></p></div></section>` : ''}
       <section>${hd('Spending')}${card(sp.map(x => `<button class="row" data-act="edit" data-id="${x.id}"><span class="t"><b>${esc(x.note || get(x.cat)?.title || 'Spending')}</b><small>${D.short(x.date)} \u00b7 ${esc(get(x.cat)?.title || 'No category')}${x.who ? ' \u00b7 ' + esc(x.who) : ''}</small></span><span class="end">${rand(x.amount)}</span></button>`), 'No spending logged this month.')}</section>`;
   },
@@ -260,6 +260,36 @@ function welcome() {
   main.innerHTML = `<div class="welcome"><header class="sky"><div><h1>Welcome home</h1><p>Plans, money, meals and chores, shared by the two of you.</p></div>${skyArt()}</header><section><button class="btn" data-act="setup">Connect this phone</button><button class="btn alt" data-act="demo">Try it with made-up information</button></section></div>`;
 }
 
+/* ---------- adding many at once ---------- */
+const PASTE = { bill: ['bills', 'One bill per line: name, amount, day of the month. Add "debit order" at the end if it goes off by itself.', 'Water, 500, 5\nInsurance, 350.50, 1, debit order'], cat: ['categories', 'One category per line: name, amount per month.', 'Groceries, 3000\nPets, 250'] };
+function pasteSheet(c) {
+  const [name, help, eg] = PASTE[c];
+  show(topBar(`Paste ${name}`) + `<form class="f" data-paste="${c}" novalidate><p>${help}</p><label><span>Your list</span><textarea id="f-list" name="list" autocapitalize="off" spellcheck="false" placeholder="${esc(eg)}"></textarea></label><p class="err" role="alert"></p><button class="btn">Add them</button></form>`);
+}
+function savePaste(el) {
+  const c = el.dataset.paste, err = el.querySelector('.err'), T = D.today(), ym = T.slice(0, 7), rows = [];
+  const lines = el.querySelector('textarea').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length) { err.textContent = 'Paste your list first.'; return; }
+  for (const l of lines) {
+    const p = l.split(',').map(x => x.trim()), amt = amount(p[1] ?? ''), bad = m => { err.textContent = `Nothing was added yet. ${m} in this line: ${l}`; };
+    if (!p[0]) return bad('The name is missing');
+    if (isNaN(amt)) return bad('The amount isn\'t clear');
+    if (c === 'cat') { if (p.length > 2) return bad('There is an extra comma'); rows.push({ title: p[0], amount: amt }); continue; }
+    if (!/^\d+$/.test(p[2] ?? '') || +p[2] < 1 || +p[2] > 31) return bad('The day must be from 1 to 31');
+    if (p.length > 4 || (p[3] && !/^debit order$/i.test(p[3]))) return bad('Only "debit order" can come after the day');
+    // A due day that has already passed this month starts next month, so it doesn't show as late.
+    rows.push({ title: p[0], amount: amt, day: +p[2], freq: 'monthly', month: +T.slice(5, 7), auto: !!p[3], from: D.day(ym, +p[2]) < T ? D.month(ym, 1) : ym });
+  }
+  const have = new Set(all(c).map(x => x.title.trim().toLowerCase())); let n = all(c).length, added = 0, later = 0;
+  for (const v of rows) {
+    const k = v.title.toLowerCase(); if (have.has(k)) continue; have.add(k);
+    add(c, c === 'cat' ? { ...v, n: n++ } : v, `${c}-${hash(k)}`); added++; if (v.from > ym) later++;
+  }
+  if (later && later === added) ui.month = D.month(ym, 1);
+  const skip = rows.length - added; sheet.close();
+  toast(`${added} added${skip ? `, ${skip} already there` : ''}`);
+}
+
 /* ---------- actions ---------- */
 let toastTimer;
 function toast(msg, undo) {
@@ -290,7 +320,7 @@ const A = {
   got(id) { set(id, { got: !get(id).got }); },
   step(id) { set(id, { done: !get(id).done }); goalSheet(openGoal); },
   delstep(id) { del(id); goalSheet(openGoal); toast('Removed', () => { restore(id); if (sheet.open) goalSheet(openGoal); }); },
-  goal: goalSheet, recipe: recipeSheet, meal: mealSheet, settings: settingsSheet, setup: setupSheet,
+  goal: goalSheet, recipe: recipeSheet, meal: mealSheet, settings: settingsSheet, setup: setupSheet, paste: pasteSheet,
   pay(id, ym) {
     const b = get(id), pid = payId(b, ym), on = !get(pid)?.paid;
     add('pay', { bill: id, month: ym, amount: b.amount, paid: on, on: on ? D.today() : '' }, pid);
@@ -337,6 +367,7 @@ document.addEventListener('submit', async e => {
     inp.value = ''; quickAdd[k](t, el); if (k !== 'meal') { render(); $(`#q-${k}`)?.focus(); } return;
   }
   if ('form' in el.dataset) return saveForm(el);
+  if ('paste' in el.dataset) return savePaste(el);
   const v = Object.fromEntries(new FormData(el)); for (const k in v) v[k] = String(v[k]).trim();
   if ('settings' in el.dataset) {
     const inc = v.income === '' ? '' : amount(v.income); if (Number.isNaN(inc)) { err.textContent = 'Money in needs a number.'; return; }

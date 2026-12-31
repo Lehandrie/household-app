@@ -67,6 +67,14 @@ async function github(q, res) {
   await a.fill('#f-title', 'Fix tap'); await a.click('[data-form] .btn:not(.alt)'); await settled();
   assert.deepEqual(await b.evaluate(() => { const t = Store.all('todo')[0]; return [t.title, t.who]; }), ['Fix tap', 'Alex']); ok('saving an open form keeps the other phone\'s change');
 
+  // Pasting a list, on both phones, twice.
+  const list = 'Water, 500, 5\nCover, 350.50, 1, debit order\nLast day, 1 250, 31';
+  for (const p of [a, b, a]) { await p.click('nav [data-id=money]'); await p.click('.seg [data-id=bills]'); await p.click('[data-act=paste]'); await p.fill('#f-list', 'Broken line'); await p.click('[data-paste] .btn'); await p.waitForSelector('text=Nothing was added yet'); await p.fill('#f-list', list); await p.click('[data-paste] .btn'); await p.waitForFunction(() => !document.querySelector('#sheet').open); }
+  await settled();
+  for (const p of [a, b]) { assert.deepEqual(await p.evaluate(() => Store.all('bill').filter(x => x.id !== 'bill-f').map(x => [x.title, x.amount, x.day, x.auto]).sort()), [['Cover', 350.5, 1, true], ['Last day', 1250, 31, false], ['Water', 500, 5, false]]);
+    assert.equal(await p.evaluate(() => { const T = D.today(), y = T.slice(0, 7); return [-1, 0, 1].flatMap(n => billsAll(D.month(y, n), T)).length; function billsAll(m, T) { return Store.all('bill').filter(b => b.id !== 'bill-f' && m >= b.from && D.day(m, b.day) < T); } }), 0); await p.click('nav [data-id=today]'); }
+  ok('a pasted list of bills is added once, with nothing shown as late');
+
   // Offline: reopen with no site and no GitHub, make changes, close, reopen, then reconnect.
   await a.evaluate(() => navigator.serviceWorker.ready); siteDown = true; await a.context().setOffline(true); await a.reload(); await a.waitForSelector('#q-todo');
   await a.fill('#q-todo', 'Added offline'); await a.press('#q-todo', 'Enter'); await a.evaluate(() => Store.persist()); await a.reload(); await a.waitForSelector('text=Added offline');
